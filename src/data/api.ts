@@ -21,6 +21,21 @@ function fail(error: { message: string } | null, fallback: string): never {
   throw new ApiError(error?.message || fallback);
 }
 
+/**
+ * True when a request was rejected because it reached the database without a valid user
+ * token (it ran as `anonymous`, or the JWT was missing/expired). This happens briefly right
+ * after sign-in while the Neon client picks up the new session, so callers retry it.
+ */
+export function isAuthError(e: unknown): boolean {
+  const msg = e instanceof Error ? e.message : String(e ?? '');
+  return /permission denied|jwt|jws|not[_ ]authenticated|unauthori[sz]ed|\b40[13]\b/i.test(msg);
+}
+
+/** Asks Neon Auth for the current session so the next request carries a fresh token. */
+export async function refreshAuthSession(): Promise<void> {
+  await neon.auth.getSession().catch(() => null);
+}
+
 export async function fetchActiveStreaks(): Promise<Streak[]> {
   const { data, error } = await neon
     .from('streaks')
