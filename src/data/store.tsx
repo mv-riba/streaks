@@ -123,8 +123,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     lastTimeZone.current = tz;
     try {
       await flushCompletions().catch(() => undefined);
-      const s = await api.fetchActiveStreaks();
-      const rows = await api.fetchCompletions(s.map((x) => x.id));
+      // Right after sign-in the first requests can reach the database before the Neon
+      // client has the new session's token, and are rejected as not signed in. Retry those
+      // briefly (the spinner stays up) instead of showing an error or an empty Home.
+      const RETRY_DELAYS_MS = [300, 800, 1500, 3000];
+      let s: Streak[] = [];
+      let rows: Awaited<ReturnType<typeof api.fetchCompletions>> = [];
+      for (let attempt = 0; ; attempt++) {
+        try {
+          s = await api.fetchActiveStreaks();
+          rows = await api.fetchCompletions(s.map((x) => x.id));
+          break;
+        } catch (e) {
+          const delay = RETRY_DELAYS_MS[attempt];
+          if (delay === undefined || !api.isAuthError(e)) throw e;
+          await api.refreshAuthSession();
+          await new Promise((resolve) => setTimeout(resolve, delay));
+        }
+      }
       const c: DateSets = {};
       for (const r of rows) (c[r.streak_id] ??= new Set()).add(r.completed_date);
       const p = await loadPending();

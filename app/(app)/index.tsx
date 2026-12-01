@@ -66,10 +66,23 @@ export default function Home() {
           </View>
 
           {!store.online ? <Banner text="You're offline. Completions are saved on this device and sync when you reconnect." /> : null}
-          {store.error && store.online ? <Banner tone="warn" text="Couldn’t reach the server. Pull down to try again." /> : null}
+          {store.error && store.online && store.streaks.length > 0 ? (
+            <Banner tone="warn" text="Couldn’t reach the server. Pull down to try again." />
+          ) : null}
           {store.notice ? <Banner text={store.notice} onDismiss={() => store.setNotice(null)} /> : null}
 
-          {store.streaks.length === 0 ? (
+          {store.streaks.length === 0 && store.error ? (
+            // Loading failed: never pretend the user has no streaks (that looked like data loss).
+            <LoadError
+              offline={!store.online}
+              onRetry={async () => {
+                setRefreshing(true);
+                await store.refresh();
+                setRefreshing(false);
+              }}
+              retrying={refreshing}
+            />
+          ) : store.streaks.length === 0 ? (
             <EmptyState onCreate={() => router.push('/streak/new')} />
           ) : (
             <>
@@ -92,6 +105,22 @@ export default function Home() {
         </View>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function LoadError({ offline, retrying, onRetry }: { offline: boolean; retrying: boolean; onRetry: () => void }) {
+  return (
+    <View style={styles.empty} accessibilityRole="alert">
+      <Text style={[type.title, { textAlign: 'center' }]} accessibilityRole="header">
+        Couldn’t load your streaks
+      </Text>
+      <Text style={[type.body, { color: colors.muted, textAlign: 'center', marginTop: space.md, marginBottom: space.xl }]}>
+        {offline
+          ? 'You’re offline. Your streaks are safe — they’ll appear when you reconnect.'
+          : 'Your streaks are safe. Something went wrong while loading them.'}
+      </Text>
+      <Button title="Try again" onPress={onRetry} loading={retrying} />
+    </View>
   );
 }
 
